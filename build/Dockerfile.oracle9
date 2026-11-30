@@ -17,7 +17,7 @@ RUN yum install -y which gettext openssh-clients openssl-devel unzip mariadb-ser
     groupadd piler && useradd -g piler -s /bin/bash -d /var/piler piler && usermod -L piler && \
     mkdir -p /var/piler && \
     gem install fpm && \
-    curl -L -o /tmp/composer.phar https://getcomposer.org/composer-stable.phar && \
+    curl --compressed -L -o /tmp/composer.phar https://getcomposer.org/composer-stable.phar && \
     curl -L -o /usr/local/bin/mc https://dl.min.io/client/mc/release/linux-amd64/mc && \
     chmod +x /usr/local/bin/mc
 
