@@ -40,7 +40,7 @@ create table if not exists `metadata` (
   `direction` int default 0,
   `attachments` int default 0,
   `piler_id` char(36) not null,
-  `message_id` varchar(255) not null,
+  `message_id` varbinary(255) not null,
   `reference` char(64) not null,
   `digest` char(64) not null,
   `bodydigest` char(64) not null,
