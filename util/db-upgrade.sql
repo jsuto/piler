@@ -14,3 +14,5 @@ PREPARE stmt FROM @query;
 EXECUTE stmt;
 
 create index if not exists metadata_idx_oldest on metadata(deleted, sent);
+
+alter table attachment change column `name` `name` blob default null;

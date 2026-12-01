@@ -84,7 +84,7 @@ create table if not exists `attachment` (
    `id` bigint unsigned not null auto_increment,
    `piler_id` char(36) not null,
    `attachment_id` int not null,
-   `name` tinyblob default null,
+   `name` blob default null,
    `type` varchar(128) default null,
    `sig` char(64) not null,
    `size` int default 0,
