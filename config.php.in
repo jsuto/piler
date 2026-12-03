@@ -355,6 +355,7 @@ $langs = array(
                 'hu',
                 'it',
                 'ja',
+                'nl',
                 'pl',
                 'pt',
                 'ru',
