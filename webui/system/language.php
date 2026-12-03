@@ -52,11 +52,16 @@ class Language {
 
    /*
     * Browsers send Chinese as zh, zh-CN, zh-TW, zh-Hans-CN etc., but the
-    * translations are named cn (simplified) and tw (traditional). Other
-    * tags are returned unchanged.
+    * translations are named cn (simplified) and tw (traditional). Czech is
+    * sent as cs or cs-CZ, but the translation is named cz. Other tags are
+    * returned unchanged.
     */
    public static function from_browser_tag($tag = '') {
       $t = strtolower(trim($tag));
+
+      if($t == 'cs' || strncmp($t, 'cs-', 3) == 0) {
+         return 'cz';
+      }
 
       if($t == 'zh' || strncmp($t, 'zh-', 3) == 0) {
          return preg_match('/^zh-(.*-)?(hant|tw|hk|mo)(-|$)/', $t) ? 'tw' : 'cn';
