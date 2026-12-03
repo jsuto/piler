@@ -21,6 +21,7 @@ class Language {
          $pref_langs = $this->get_preferred_languages();
 
          foreach($pref_langs as $k => $v) {
+            $v = self::from_browser_tag($v);
             if(is_array($langs) && in_array($v, $langs)) {
                $lang = $v;
                define('LANG', $lang);
@@ -46,6 +47,22 @@ class Language {
          exit('Error: Could not load language ' . $file . '!');
       }
 
+   }
+
+
+   /*
+    * Browsers send Chinese as zh, zh-CN, zh-TW, zh-Hans-CN etc., but the
+    * translations are named cn (simplified) and tw (traditional). Other
+    * tags are returned unchanged.
+    */
+   public static function from_browser_tag($tag = '') {
+      $t = strtolower(trim($tag));
+
+      if($t == 'zh' || strncmp($t, 'zh-', 3) == 0) {
+         return preg_match('/^zh-(.*-)?(hant|tw|hk|mo)(-|$)/', $t) ? 'tw' : 'cn';
+      }
+
+      return $tag;
    }
 
 
