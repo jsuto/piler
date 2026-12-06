@@ -24,7 +24,7 @@ RUN /home/homebrew/bin/brew install ruby@3.1
 RUN /home/homebrew/opt/ruby@3.1/bin/gem install fpm && \
     ln -sf /home/homebrew/lib/ruby/gems/3.1.0/bin/fpm /usr/bin/fpm
 
-RUN curl -L -o /tmp/composer.phar https://getcomposer.org/composer-stable.phar
+RUN curl --compressed -L -o /tmp/composer.phar https://getcomposer.org/composer-stable.phar
 
 COPY run.sh /run.sh
 COPY piler.conf /etc/piler/piler.conf
