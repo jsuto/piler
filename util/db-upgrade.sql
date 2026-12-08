@@ -87,6 +87,31 @@ EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
 
+-- table for the message removal workflow
+
+create table if not exists `deleted` (
+  `id` bigint unsigned not null unique,
+  `requestor` varchar(128) not null,
+  `reason1` varchar(128) not null,
+  `date1` int unsigned default 0,
+  `approver` varchar(128) default null,
+  `reason2` varchar(128) default null,
+  `date2` int unsigned default 0,
+  `deleted` tinyint(1) default -1,
+  key (`id`),
+  key (deleted)
+) Engine=InnoDB;
+
+
+-- v_messages got the attachments column
+
+SET @query = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'v_messages' AND column_name = 'attachments') = 0,
+   'create or replace view `v_messages` AS select `metadata`.`id` AS `id`,`metadata`.`piler_id` AS `piler_id`,`metadata`.`from` AS `from`,`metadata`.`fromdomain` AS `fromdomain`,`rcpt`.`to` AS `to`,`rcpt`.`todomain` AS `todomain`,`metadata`.`subject` AS `subject`, `metadata`.`size` AS `size`, `metadata`.`direction` AS `direction`, `metadata`.`sent` AS `sent`, `metadata`.`retained` AS `retained`, `metadata`.`arrived` AS `arrived`, `metadata`.`digest` AS `digest`, `metadata`.`bodydigest` AS `bodydigest`, `metadata`.`deleted` AS `deleted`, `metadata`.`attachments` AS `attachments` from (`metadata` join `rcpt`) where (`metadata`.`id` = `rcpt`.`id`)', 'DO 0');
+PREPARE stmt FROM @query;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+
 -- index for the purge query
 
 SET @query = IF((SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'metadata' AND index_name = 'metadata_idx_purge') = 0,
