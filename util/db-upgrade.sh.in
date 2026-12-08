@@ -1,0 +1,94 @@
+#!/bin/bash
+#
+# Brings the schema of an existing piler database up to date by applying
+# db-upgrade.sql with the database settings of piler.conf.
+#
+# usage: db-upgrade.sh [piler.conf]
+#
+# Exit codes: 0 upgraded or nothing to upgrade (no piler database yet),
+# 1 the upgrade failed, 2 cannot connect to the database.
+
+set -o errexit
+set -o pipefail
+set -o nounset
+
+PILER_CONF="${1:-__SYSCONFDIR/piler/piler.conf}"
+UPGRADE_SQL="__DATAROOTDIR/piler/db-upgrade.sql"
+
+
+log() {
+   echo "db-upgrade:" "$*"
+}
+
+
+# The last value of a key in piler.conf, as piler reads it
+get_conf() {
+   sed -n "s/^${1}=//p" "$PILER_CONF" | sed 's/\r.*//' | tail -1
+}
+
+
+# For a double quoted value in an option file
+quote() {
+   local s="${1//\\/\\\\}"
+   printf '"%s"' "${s//\"/\\\"}"
+}
+
+
+# MariaDB 11 installs the client as mariadb only, without the mysql name
+if command -v mysql >/dev/null; then
+   mysql=mysql
+elif command -v mariadb >/dev/null; then
+   mysql=mariadb
+else
+   log "no mysql client found"
+   exit 2
+fi
+
+[[ -r "$PILER_CONF" ]] || { log "cannot read ${PILER_CONF}"; exit 2; }
+[[ -r "$UPGRADE_SQL" ]] || { log "cannot read ${UPGRADE_SQL}"; exit 1; }
+
+host="$(get_conf mysqlhost)"
+socket="$(get_conf mysqlsocket)"
+port="$(get_conf mysqlport)"
+user="$(get_conf mysqluser)"
+database="$(get_conf mysqldb)"
+
+# The same defaults as piler's
+user="${user:-piler}"
+database="${database:-piler}"
+
+# The password goes into a private option file, not onto the command line
+my_cnf="$(mktemp)"
+trap 'rm -f "$my_cnf"' EXIT
+chmod 600 "$my_cnf"
+
+{
+   echo "[client]"
+   echo "user = $(quote "$user")"
+   echo "password = $(quote "$(get_conf mysqlpwd)")"
+   if [[ -n "$host" ]]; then
+      echo "host = $(quote "$host")"
+   elif [[ -n "$socket" ]]; then
+      echo "socket = $(quote "$socket")"
+   fi
+   if [[ -n "$port" && "$port" != 0 ]]; then
+      echo "port = ${port}"
+   fi
+} > "$my_cnf"
+
+if ! tables="$("$mysql" "--defaults-file=${my_cnf}" --connect-timeout=5 -N "$database" <<< 'show tables')"; then
+   log "cannot connect to the database ${database}"
+   exit 2
+fi
+
+if ! grep -qx metadata <<< "$tables"; then
+   log "no piler tables in ${database}, nothing to upgrade"
+   exit 0
+fi
+
+if ! "$mysql" "--defaults-file=${my_cnf}" "$database" < "$UPGRADE_SQL"; then
+   log "applying ${UPGRADE_SQL} to ${database} failed"
+   exit 1
+fi
+
+log "the schema of ${database} is up to date"

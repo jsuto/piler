@@ -1,3 +1,22 @@
+Unreleased:
+-----
+
+- The database schema is upgraded automatically: by the deb package,
+  with the settings of /etc/piler/piler.conf, by the docker image on
+  every start, and by postinstall.sh if the database exists. Each change
+  of util/db-upgrade.sql is made only if it is needed, so running it
+  again is cheap. db-upgrade.sql is installed to /usr/share/piler, and
+  /usr/libexec/piler/db-upgrade.sh applies it by hand. If the upgrade
+  fails, the package installation goes on with a warning. The deb
+  package depends on a MariaDB or MySQL client for it.
+
+  Upgrading from an older release may rebuild large tables (metadata,
+  attachment), which can take long and delays archiving meanwhile. Plan
+  the update accordingly.
+
+  util/db-upgrade.sql now works on databases not named piler and with
+  MySQL (create index if not exists is MariaDB only).
+
 1.4.8:
 -----
 
