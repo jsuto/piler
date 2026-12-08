@@ -5,7 +5,8 @@
 #
 # usage: db-upgrade.sh [piler.conf]
 #
-# Exit codes: 0 upgraded or nothing to upgrade (no piler database yet),
+# Exit codes: 0 upgraded or nothing to upgrade (no piler database yet or
+# piler.conf not configured yet),
 # 1 the upgrade failed, 2 cannot connect to the database.
 
 set -o errexit
@@ -66,9 +67,12 @@ chmod 600 "$my_cnf"
    echo "[client]"
    echo "user = $(quote "$user")"
    echo "password = $(quote "$(get_conf mysqlpwd)")"
+   # Both, as piler passes both to the client library, which uses the socket
+   # for an empty host or localhost only
    if [[ -n "$host" ]]; then
       echo "host = $(quote "$host")"
-   elif [[ -n "$socket" ]]; then
+   fi
+   if [[ -n "$socket" ]]; then
       echo "socket = $(quote "$socket")"
    fi
    if [[ -n "$port" && "$port" != 0 ]]; then
@@ -76,7 +80,14 @@ chmod 600 "$my_cnf"
    fi
 } > "$my_cnf"
 
-if ! tables="$("$mysql" "--defaults-file=${my_cnf}" --connect-timeout=5 -N "$database" <<< 'show tables')"; then
+if ! tables="$("$mysql" "--defaults-file=${my_cnf}" --connect-timeout=5 -N "$database" <<< 'show tables' 2>&1)"; then
+   # The password of piler.conf.dist: a new installation, not set up yet
+   if [[ "$(get_conf mysqlpwd)" == verystrongpassword ]]; then
+      log "${PILER_CONF} is not configured yet, nothing to upgrade"
+      exit 0
+   fi
+
+   echo "$tables" >&2
    log "cannot connect to the database ${database}"
    exit 2
 fi

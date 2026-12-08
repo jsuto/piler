@@ -68,11 +68,29 @@ EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
 
+-- audit.ipaddr: varchar(39) for IPv6 addresses
+
+SET @query = IF((SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'audit' AND column_name = 'ipaddr' AND data_type IN ('char', 'varchar') AND character_maximum_length < 39) > 0,
+   'alter table audit change column ipaddr ipaddr varchar(39) not null', 'DO 0');
+PREPARE stmt FROM @query;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+
 -- `group` was renamed to usergroup
 
 SET @query = IF((SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' AND table_name = 'group') > 0
              AND (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'usergroup') = 0,
    'RENAME TABLE `group` TO usergroup', 'DO 0');
+PREPARE stmt FROM @query;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+
+-- index for the purge query
+
+SET @query = IF((SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'metadata' AND index_name = 'metadata_idx_purge') = 0,
+   'create index metadata_idx_purge on metadata(deleted, retained)', 'DO 0');
 PREPARE stmt FROM @query;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;

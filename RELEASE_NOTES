@@ -11,8 +11,11 @@ Unreleased:
   package depends on a MariaDB or MySQL client for it.
 
   Upgrading from an older release may rebuild large tables (metadata,
-  attachment), which can take long and delays archiving meanwhile. Plan
+  attachment, audit) and add indexes to metadata, which can take long and delays archiving meanwhile. Plan
   the update accordingly.
+
+  util/db-upgrade.sql got two changes it was missing: audit.ipaddr is
+  widened for IPv6 addresses, and the index metadata_idx_purge is added.
 
   util/db-upgrade.sql now works on databases not named piler and with
   MySQL (create index if not exists is MariaDB only).
