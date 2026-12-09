@@ -29,7 +29,7 @@ all:
 	sed -e "s%SYSCONFDIR%$(sysconfdir)%" $(srcdir)/indexer.delta.sh.in > $(srcdir)/indexer.delta.sh
 	sed -e "s%SYSCONFDIR%$(sysconfdir)%" $(srcdir)/indexer.main.sh.in > $(srcdir)/indexer.main.sh
 	sed -e "s%SYSCONFDIR%$(sysconfdir)%" $(srcdir)/import.sh.in > $(srcdir)/import.sh
-	sed -e "s%__SYSCONFDIR%$(sysconfdir)%" -e "s%__DATAROOTDIR%$(datarootdir)%" $(srcdir)/db-upgrade.sh.in > $(srcdir)/db-upgrade.sh
+	sed -e "s%SYSCONFDIR%$(sysconfdir)%" -e "s%DATAROOTDIR%$(datarootdir)%" $(srcdir)/db-upgrade.sh.in > $(srcdir)/db-upgrade.sh
 
 install:
 	$(INSTALL) -m 0755 $(srcdir)/automated-search.php $(DESTDIR)$(libexecdir)/piler

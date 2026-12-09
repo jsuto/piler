@@ -13,8 +13,8 @@ set -o errexit
 set -o pipefail
 set -o nounset
 
-PILER_CONF="${1:-__SYSCONFDIR/piler/piler.conf}"
-UPGRADE_SQL="__DATAROOTDIR/piler/db-upgrade.sql"
+PILER_CONF="${1:-SYSCONFDIR/piler/piler.conf}"
+UPGRADE_SQL="DATAROOTDIR/piler/db-upgrade.sql"
 
 
 log() {
