@@ -29,6 +29,7 @@ all:
 	sed -e "s%SYSCONFDIR%$(sysconfdir)%" $(srcdir)/indexer.delta.sh.in > $(srcdir)/indexer.delta.sh
 	sed -e "s%SYSCONFDIR%$(sysconfdir)%" $(srcdir)/indexer.main.sh.in > $(srcdir)/indexer.main.sh
 	sed -e "s%SYSCONFDIR%$(sysconfdir)%" $(srcdir)/import.sh.in > $(srcdir)/import.sh
+	sed -e "s%SYSCONFDIR%$(sysconfdir)%" -e "s%DATAROOTDIR%$(datarootdir)%" $(srcdir)/db-upgrade.sh.in > $(srcdir)/db-upgrade.sh
 
 install:
 	$(INSTALL) -m 0755 $(srcdir)/automated-search.php $(DESTDIR)$(libexecdir)/piler
@@ -47,13 +48,15 @@ install:
 	$(INSTALL) -m 0755 $(srcdir)/purge.sh $(DESTDIR)$(libexecdir)/piler
 	$(INSTALL) -m 0755 $(srcdir)/pilerpurge.py $(DESTDIR)$(libexecdir)/piler
 	$(INSTALL) -m 0755 $(srcdir)/postinstall.sh $(DESTDIR)$(libexecdir)/piler
+	$(INSTALL) -m 0755 $(srcdir)/db-upgrade.sh $(DESTDIR)$(libexecdir)/piler
 
 	$(INSTALL) -m 0755 $(srcdir)/db-mysql.sql $(DESTDIR)$(datarootdir)/piler
+	$(INSTALL) -m 0644 $(srcdir)/db-upgrade.sql $(DESTDIR)$(datarootdir)/piler
 	$(INSTALL) -m 0755 $(srcdir)/db-mysql-root.sql.in $(DESTDIR)$(datarootdir)/piler
 	$(INSTALL) -m 0644 -o $(RUNNING_USER) -g $(RUNNING_GROUP) $(srcdir)/deduphelper $(DESTDIR)$(datarootdir)/piler
 
 clean:
-	rm -f postinstall.sh
+	rm -f postinstall.sh db-upgrade.sh
 
 distclean: clean
 	rm -f Makefile

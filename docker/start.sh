@@ -197,7 +197,13 @@ init_database() {
 
       mysql "--defaults-file=${PILER_MY_CNF}" "$MYSQL_DATABASE" < /usr/share/piler/db-mysql.sql
    else
-      log "metadata table exists"
+      # Each change of db-upgrade.sql runs only if needed, so this is cheap
+      # when the schema is up to date. If it fails, piler still starts.
+      log "metadata table exists, upgrading the schema"
+
+      if ! mysql "--defaults-file=${PILER_MY_CNF}" "$MYSQL_DATABASE" < /usr/share/piler/db-upgrade.sql; then
+         log "ERROR: upgrading the schema failed, apply /usr/share/piler/db-upgrade.sql by hand"
+      fi
    fi
 
    if [[ -v ADMIN_USER_PASSWORD_HASH ]]; then

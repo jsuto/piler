@@ -55,6 +55,7 @@ make_deb_package() {
       --description "$description" \
       --depends catdoc \
       --depends libtre5 \
+      --depends "mariadb-client-core | virtual-mysql-client-core" \
       --depends php-curl \
       --depends php-fpm \
       --depends php-gd \
