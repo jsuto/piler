@@ -63,8 +63,10 @@ def read_folder_list(conn):
 
 
 def process_folder(conn, folder):
-    # Space in the folder name must be escaped
-    folder = re.sub(r' ', '\\ ', folder)
+    # A folder name with a space must be a quoted string. Names from the LIST
+    # response already are, names given with --folders are not.
+    if ' ' in folder and not folder.startswith('"'):
+        folder = '"{}"'.format(folder.replace('\\', '\\\\').replace('"', '\\"'))
 
     if opts['verbose']:
         print("Processing {}".format(folder))
