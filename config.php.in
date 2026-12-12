@@ -347,6 +347,7 @@ $config['TRACKING_CODE'] = '';
 $mailattrs = ["mail", "mailalternateaddress", "proxyaddresses", "zimbraMailForwardingAddress", "member", "memberOfGroup", "othermailbox", "mailprimaryaddress", "mailalternativeaddress"];
 
 $langs = array(
+                'ar',
                 'cz',
                 'de',
                 'en',
