@@ -105,6 +105,10 @@
               </td>
             </tr>
             <tr>
+              <td><?php print $text_folder; ?></td>
+              <td style="max-height:180px; overflow-y:auto;"><?php print $folder; ?></td>
+            </tr>
+            <tr>
               <td><?php print $text_date_from; ?></td>
               <td><input id="date1" name="date1" class="form-control" type="date" v-model="complex_search.date1" /></td>
             </tr>
