@@ -5,7 +5,7 @@ let Piler =
      */
     search:'',
 
-    base_url: location.origin + '/',
+    base_url: location.origin + (location.pathname.replace(/[^/]*$/, "") || "/"),
 
     // legacy variable(s)
     expsrc: 0,
