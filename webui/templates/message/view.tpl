@@ -124,7 +124,7 @@
   </div>
 
 <?php foreach($images as $img) { ?>
-   <p><img src="/tmp/<?php print $img['name']; ?>" alt="" /></p>
+   <p><img src="<?php print PATH_PREFIX; ?>tmp/<?php print $img['name']; ?>" alt="" /></p>
 <?php } ?>
 
 
