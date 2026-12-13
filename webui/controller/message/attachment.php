@@ -37,6 +37,26 @@ class ControllerMessageAttachment extends Controller {
 
       AUDIT(ACTION_DOWNLOAD_ATTACHMENT, '', '', $messageid, $this->data['id']);
 
+      $data = $this->data['attachment']['attachment'];
+
+      // Serve images inline (?inline=1) instead of as an attachment download
+      if(isset($_GET['inline'])) {
+         $mime = "";
+         if(substr($data,0,8) === "\x89PNG\r\n\x1a\n") $mime = "image/png";
+         elseif(substr($data,0,3) === "\xff\xd8\xff") $mime = "image/jpeg";
+         elseif(substr($data,0,6) === "GIF87a" || substr($data,0,6) === "GIF89a") $mime = "image/gif";
+         elseif(substr($data,0,4) === "RIFF" && substr($data,8,4) === "WEBP") $mime = "image/webp";
+
+         if($mime !== "") {
+            header("Cache-Control: public, must-revalidate");
+            header("Pragma: no-cache");
+            header("Content-Type: " . $mime);
+            header("Content-Disposition: inline");
+            print $data;
+            exit;
+         }
+      }
+
       header("Cache-Control: public, must-revalidate");
       header("Pragma: no-cache");
       header("Content-Type: application/octet-stream");

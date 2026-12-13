@@ -183,6 +183,11 @@ class ModelSearchMessage extends Model {
             $body = Piler_Mime_Decode::fixMimeBodyPart($parts[$i]['headers'], $parts[$i]['body']);
 
             if($parts[$i]['headers']['content-type']['type'] == 'text/html') {
+               // Inline cid: images: replace with a placeholder URL that survives
+               // HTMLPurifier as a relative path; resolved below to attachment URLs.
+               $body = preg_replace_callback('/cid:([^"\'\s>]+)/i', function($m){
+                  return 'pilerinline/c/' . strtr(base64_encode($m[1]), '+/', '-_');
+               }, $body);
                $this->message['text/html'] .= $purifier->purify($body);
             }
             else {
@@ -191,6 +196,42 @@ class ModelSearchMessage extends Model {
          }
       } else {
          $this->message['text/plain'] = 'EMPTY_MESSAGE_BODY';
+      }
+
+      // Resolve cid: placeholders to archive attachment URLs.
+      if(strpos($this->message['text/html'], 'pilerinline/c/') !== false) {
+         if(preg_match_all('#pilerinline/c/([A-Za-z0-9\-_]+)#', $this->message['text/html'], $mm)) {
+            $names = array();
+            $q = $this->db->query("SELECT id, name FROM " . TABLE_ATTACHMENT . " WHERE piler_id=?", array($id));
+            if(isset($q->rows)) foreach($q->rows as $r) $names[strtolower($r['name'])] = $r['id'];
+            // Content-ID may be an opaque id without a filename: map it to the
+            // filename found in the raw MIME part headers (parseMessage returns
+            // only text parts, so build the map from $msg).
+            $cidmap = array();
+            if(preg_match_all('/Content-ID:\s*<([^>]+)>/i', $msg, $ids, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+               foreach($ids as $mid) {
+                  $pos = $mid[0][1];
+                  $start = strrpos(substr($msg, 0, $pos), "\r\n\r\n");
+                  $end = strpos($msg, "\r\n\r\n", $pos);
+                  if($start === false) { $start = 0; } else { $start += 4; }
+                  if($end === false) { $end = strlen($msg); }
+                  $block = substr($msg, $start, $end - $start);
+                  if(preg_match('/(?:filename|name)\s*=\s*"?([^";\r\n]+)/i', $block, $fm)) {
+                     $fn = trim($fm[1]);
+                     if(preg_match('/^=\?[^?]+\?[QB]\?([^?]+)\?\?/i', $fn, $enc)) {
+                        $fn = strlen($enc[1]) > 1 && $enc[1][0] == '=' ? quoted_printable_decode($enc[1]) : base64_decode($enc[1]);
+                     }
+                     $cidmap[strtolower(trim($mid[1][0]))] = strtolower(trim($fn, " \t\r\n\""));
+                  }
+               }
+            }
+            foreach(array_unique($mm[1]) as $b64) {
+               $cid = strtr(base64_decode(str_pad(strtr($b64, '-_', '+/'), 4, '=', STR_PAD_RIGHT)), '\x00', '');
+               $base = isset($cidmap[strtolower($cid)]) ? $cidmap[strtolower($cid)] : strtolower(preg_replace('/@.*$/', '', $cid));
+               $url = isset($names[$base]) ? 'index.php?route=message/attachment&id=' . $names[$base] . '&inline=1' : '';
+               $this->message['text/html'] = str_replace('pilerinline/c/' . $b64, $url, $this->message['text/html']);
+            }
+         }
       }
 
       return array('from' => $from,
