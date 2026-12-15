@@ -313,10 +313,25 @@ static size_t write_to_fd(void *contents, size_t size, size_t nmemb, void *userp
 }
 
 /*
- * Download a message by its sequence number via the ;MAILINDEX= URL, so
- * libcurl delivers the message as body data. A custom "FETCH n BODY[]"
- * request makes libcurl treat the whole response as headers, which fails
- * with CURLE_RECV_ERROR once a message exceeds libcurl's header size limit
+ * URL parameter that addresses a message by its sequence number. libcurl
+ * 7.62.0 introduced ;MAILINDEX= for this and turned ;UID= into a real UID
+ * ("UID FETCH"). Older versions reject ;MAILINDEX= as malformed, but there
+ * ;UID= still sends "FETCH n", i.e. the sequence number. Checked at runtime,
+ * since the libcurl in use may be newer or older than the headers.
+ */
+static const char *seq_url_param(void){
+   curl_version_info_data *info = curl_version_info(CURLVERSION_NOW);
+
+   if(info && info->version_num >= 0x073e00) return "MAILINDEX";
+
+   return "UID";
+}
+
+/*
+ * Download a message by its sequence number via the URL, so libcurl
+ * delivers the message as body data. A custom "FETCH n BODY[]" request
+ * makes libcurl treat the whole response as headers, which fails with
+ * CURLE_RECV_ERROR once a message exceeds libcurl's header size limit
  * (300 kB).
  */
 int download_email(CURL *curl, struct data *data, const char *url, int seq_num, const char *output_path){
@@ -325,7 +340,7 @@ int download_email(CURL *curl, struct data *data, const char *url, int seq_num, 
    CURLcode res;
    int fd;
 
-   snprintf(seq_url, sizeof(seq_url), "%s/;MAILINDEX=%d", url, seq_num);
+   snprintf(seq_url, sizeof(seq_url), "%s/;%s=%d", url, seq_url_param(), seq_num);
 
    fd = open(output_path, O_CREAT|O_EXCL|O_WRONLY, S_IRUSR|S_IWUSR|S_IRGRP);
    if(fd == -1){
@@ -433,15 +448,23 @@ int import_from_imap_server(struct session_data *sdata, struct data *data, struc
                continue;
             }
 
-            int import_failed = 0;
+            int download_only = data->import->download_only == 1;
+            int delete_after = data->import->remove_after_import == 1 && !download_only;
 
-            // Track downloaded message sequence numbers for deletion
-            int *seq_nums_to_delete = NULL;
-            int delete_count = 0;
-            if(data->import->remove_after_import == 1){
-               seq_nums_to_delete = malloc(n * sizeof(int));
-               if(!seq_nums_to_delete){
-                  fprintf(stderr, "Failed to allocate memory for deletion tracking\n");
+            // Downloaded messages: sequence number and file number. Needed to
+            // tell afterwards which of them were imported.
+            int *seq_nums = NULL;
+            uint64 *file_nums = NULL;
+            int downloaded = 0;
+            if(delete_after){
+               seq_nums = malloc(n * sizeof(int));
+               file_nums = malloc(n * sizeof(uint64));
+               if(!seq_nums || !file_nums){
+                  fprintf(stderr, "Failed to allocate memory for deletion tracking, keeping all messages on the server\n");
+                  free(seq_nums);
+                  free(file_nums);
+                  seq_nums = NULL;
+                  file_nums = NULL;
                }
             }
 
@@ -451,40 +474,59 @@ int import_from_imap_server(struct session_data *sdata, struct data *data, struc
                snprintf(output_path, sizeof(output_path), "%s/%llu.eml", batch_dir, total_counter);
 
                if(download_email(curl, data, url, j, output_path) == 0) {
-                  // Track successfully downloaded message for deletion
-                  if(seq_nums_to_delete){
-                     seq_nums_to_delete[delete_count++] = j;
+                  if(seq_nums){
+                     seq_nums[downloaded] = j;
+                     file_nums[downloaded] = total_counter;
                   }
+                  downloaded++;
                } else {
                   fprintf(stderr, "Failed to download email %d from %s\n", j, folders->folders[i]);
                }
 
                // Import every downloaded 1000 messages
-               if(total_counter % 1000 == 0){
-                  if(import_from_maildir(sdata, data, batch_dir, counters, cfg) == ERR) import_failed = 1;
+               if(!download_only && total_counter % 1000 == 0){
+                  import_from_maildir(sdata, data, batch_dir, counters, cfg);
                }
             }
 
-            // Import the rest
-            if(import_from_maildir(sdata, data, batch_dir, counters, cfg) == ERR) import_failed = 1;
-
-            remove_batch_dir(batch_dir);
-
-            // Delete messages from the server only if the whole folder imported
-            // without errors. Otherwise everything stays and is fetched again
-            // next time, and the duplicate check skips what is archived already.
-            if(data->import->remove_after_import == 1 && seq_nums_to_delete && delete_count > 0 && import_failed){
-               fprintf(stderr, "Import errors in %s: keeping all %d messages on the server\n", q, delete_count);
+            // -o only downloads: nothing is imported, deleted or cleaned up.
+            if(download_only){
+               printf("Downloaded %d messages from %s to %s/\n", downloaded, q, batch_dir);
+               free(seq_nums);
+               free(file_nums);
+               continue;
             }
-            else if(data->import->remove_after_import == 1 && seq_nums_to_delete && delete_count > 0){
-               if(delete_emails_from_imap(curl, data, url, seq_nums_to_delete, delete_count) != 0){
+
+            // Import the rest
+            import_from_maildir(sdata, data, batch_dir, counters, cfg);
+
+            // With -r, import_from_maildir() removes every file it did not fail
+            // on: imported, duplicate or discarded. A file still present means
+            // that message failed, so it stays on the server and the others go.
+            if(seq_nums){
+               int delete_count = 0;
+
+               for(int k=0; k<downloaded; k++){
+                  char path[SMALLBUFSIZE];
+                  struct stat st;
+
+                  snprintf(path, sizeof(path), "%s/%llu.eml", batch_dir, file_nums[k]);
+                  if(stat(path, &st) != 0) seq_nums[delete_count++] = seq_nums[k];
+               }
+
+               if(delete_count < downloaded){
+                  fprintf(stderr, "Keeping %d message(s) in %s on the server after import errors\n", downloaded - delete_count, q);
+               }
+
+               if(delete_count > 0 && delete_emails_from_imap(curl, data, url, seq_nums, delete_count) != 0){
                   fprintf(stderr, "Failed to delete messages from %s\n", folders->folders[i]);
                }
             }
 
-            if(seq_nums_to_delete){
-               free(seq_nums_to_delete);
-            }
+            remove_batch_dir(batch_dir);
+
+            free(seq_nums);
+            free(file_nums);
          }
       }
 
