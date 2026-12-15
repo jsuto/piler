@@ -162,13 +162,23 @@ int init_ssl(struct smtp_session *session){
       return 0;
    }
 
+   /*
+    * Load the leaf certificate and any intermediate certificates following
+    * it in the pem file, so the full chain is presented to the client
+    */
+
+   if(SSL_CTX_use_certificate_chain_file(session->net.ctx, session->cfg->pemfile) != 1){
+      syslog(LOG_PRIORITY, "cannot load certificate chain from %s", session->cfg->pemfile);
+      return 0;
+   }
+
    if(SSL_CTX_use_PrivateKey_file(session->net.ctx, session->cfg->pemfile, SSL_FILETYPE_PEM) != 1){
       syslog(LOG_PRIORITY, "cannot load private key from %s", session->cfg->pemfile);
       return 0;
    }
 
-   if(SSL_CTX_use_certificate_file(session->net.ctx, session->cfg->pemfile, SSL_FILETYPE_PEM) != 1){
-      syslog(LOG_PRIORITY, "cannot load certificate from %s", session->cfg->pemfile);
+   if(SSL_CTX_check_private_key(session->net.ctx) != 1){
+      syslog(LOG_PRIORITY, "private key does not match the certificate in %s", session->cfg->pemfile);
       return 0;
    }
 
