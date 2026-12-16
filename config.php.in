@@ -189,6 +189,8 @@ $config['GOOGLE_ALL_MAIL'] = '[Gmail]/All Mail';
 
 $config['MAILCOW_API_KEY'] = '';
 $config['MAILCOW_HOST'] = '';
+// set to 0 to skip TLS certificate verification of MAILCOW_HOST
+$config['ENABLE_SSL_VERIFY'] = 1;
 
 $config['ENABLE_AUDIT'] = 1;
 $config['MEMCACHED_ENABLED'] = 0;
