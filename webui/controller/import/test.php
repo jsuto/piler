@@ -18,6 +18,11 @@ class ControllerImportTest extends Controller {
       $lang = Registry::get('language');
 
 
+      if(Registry::get('admin_user') != 1) {
+         print "<span class=\"text-error\">" . $lang->data['text_you_are_not_admin'] . "</span> ";
+         return;
+      }
+
       if($this->request->post['type'] == 'pop3') {
 
          try {
