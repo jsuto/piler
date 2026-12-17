@@ -350,6 +350,7 @@ $mailattrs = ["mail", "mailalternateaddress", "proxyaddresses", "zimbraMailForwa
 
 $langs = array(
                 'ar',
+                'cn',
                 'cz',
                 'de',
                 'en',
@@ -358,6 +359,7 @@ $langs = array(
                 'hu',
                 'it',
                 'ja',
+                'nl',
                 'pl',
                 'pt',
                 'ru',
