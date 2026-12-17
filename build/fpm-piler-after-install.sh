@@ -159,6 +159,17 @@ if [[ -f /usr/libexec/piler/tika.service ]]; then
    ln -sf /usr/libexec/piler/tika.service /lib/systemd/system
 fi
 
+# Updates the schema of an existing piler database, see db-upgrade.sql.
+# A failure must not break the package installation: piler keeps working
+# with the old schema.
+if [[ -x /usr/libexec/piler/db-upgrade.sh ]]; then
+   log "Upgrading the database schema"
+
+   if ! /usr/libexec/piler/db-upgrade.sh; then
+      log "WARNING: the database schema was not upgraded. Run /usr/libexec/piler/db-upgrade.sh once /etc/piler/piler.conf points to the piler database"
+   fi
+fi
+
 if [[ $(pgrep -c systemd) -gt 0 && -x /bin/systemctl ]]; then
    systemctl daemon-reload
 fi

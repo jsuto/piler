@@ -361,7 +361,7 @@ execute_post_install_tasks() {
    # shellcheck disable=SC2181
    if [[ $? -eq 0 ]]; then
       echo "mysql connection successful"; echo;
-      if [[ $(echo "$s" | grep -c metadata) -eq 1 ]]; then echo "ERROR: Detected metadata table in ${MYSQL_DATABASE}."; create_db=0; fi
+      if [[ $(echo "$s" | grep -c metadata) -eq 1 ]]; then echo "Detected metadata table in ${MYSQL_DATABASE}, upgrading it instead of creating it."; create_db=0; fi
    else
       echo "ERROR: failed to connect to mysql";
       exit 1
@@ -373,6 +373,14 @@ execute_post_install_tasks() {
       sed -e "s%MYSQL_HOSTNAME%${MYSQL_HOSTNAME}%g" -e "s%MYSQL_DATABASE%${MYSQL_DATABASE}%g" -e "s%MYSQL_USERNAME%${MYSQL_USERNAME}%g" -e "s%MYSQL_PASSWORD%${MYSQL_PASSWORD}%g" "${DATAROOTDIR}/piler/db-mysql-root.sql.in" | mysql -h "$MYSQL_HOSTNAME" -u root --password="$MYSQL_ROOT_PASSWORD"
       mysql -h "$MYSQL_HOSTNAME" -u "$MYSQL_USERNAME" --password="$MYSQL_PASSWORD" "$MYSQL_DATABASE" < "${DATAROOTDIR}/piler/db-mysql.sql"
       echo "Done."
+   else
+      echo
+      echo -n "Upgrading the mysql database schema... ";
+      if mysql -h "$MYSQL_HOSTNAME" -u "$MYSQL_USERNAME" --password="$MYSQL_PASSWORD" "$MYSQL_DATABASE" < "${DATAROOTDIR}/piler/db-upgrade.sql"; then
+         echo "Done."
+      else
+         echo "WARNING: the upgrade failed, apply ${DATAROOTDIR}/piler/db-upgrade.sql by hand"
+      fi
    fi
 
    echo -n "Writing manticore configuration... ";
