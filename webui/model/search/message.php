@@ -185,8 +185,14 @@ class ModelSearchMessage extends Model {
             if($parts[$i]['headers']['content-type']['type'] == 'text/html') {
                // Inline cid: images: replace with a placeholder URL that survives
                // HTMLPurifier as a relative path; resolved below to attachment URLs.
-               $body = preg_replace_callback('/cid:([^"\'\s>]+)/i', function($m){
-                  return 'pilerinline/c/' . strtr(base64_encode($m[1]), '+/', '-_');
+               // Only rewrite cid: inside src=/background= attribute values and
+               // url(cid:...) CSS, so plain text such as "acid:base" is left alone.
+               $body = preg_replace_callback('/((?:src|background)\s*=\s*)(["\']?)cid:([^"\'\s>]+)/i', function($m){
+                  return $m[1] . $m[2] . 'pilerinline/c/' . strtr(base64_encode($m[3]), '+/', '-_');
+               }, $body);
+
+               $body = preg_replace_callback('/(url\(\s*["\']?)cid:([^)\'"\s]+)/i', function($m){
+                  return $m[1] . 'pilerinline/c/' . strtr(base64_encode($m[2]), '+/', '-_');
                }, $body);
                $this->message['text/html'] .= $purifier->purify($body);
             }
