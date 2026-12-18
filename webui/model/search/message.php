@@ -188,11 +188,11 @@ class ModelSearchMessage extends Model {
                // Only rewrite cid: inside src=/background= attribute values and
                // url(cid:...) CSS, so plain text such as "acid:base" is left alone.
                $body = preg_replace_callback('/((?:src|background)\s*=\s*)(["\']?)cid:([^"\'\s>]+)/i', function($m){
-                  return $m[1] . $m[2] . 'pilerinline/c/' . strtr(base64_encode($m[3]), '+/', '-_');
+                  return $m[1] . $m[2] . 'pilerinline/c/' . rtrim(strtr(base64_encode($m[3]), '+/', '-_'), '=');
                }, $body);
 
                $body = preg_replace_callback('/(url\(\s*["\']?)cid:([^)\'"\s]+)/i', function($m){
-                  return $m[1] . 'pilerinline/c/' . strtr(base64_encode($m[2]), '+/', '-_');
+                  return $m[1] . 'pilerinline/c/' . rtrim(strtr(base64_encode($m[2]), '+/', '-_'), '=');
                }, $body);
                $this->message['text/html'] .= $purifier->purify($body);
             }
@@ -206,29 +206,46 @@ class ModelSearchMessage extends Model {
 
       // Resolve cid: placeholders to archive attachment URLs.
       if(strpos($this->message['text/html'], 'pilerinline/c/') !== false) {
-         if(preg_match_all('#pilerinline/c/([A-Za-z0-9\-_]+)#', $this->message['text/html'], $mm)) {
-            $names = array();
-            $q = $this->db->query("SELECT id, name FROM " . TABLE_ATTACHMENT . " WHERE piler_id=?", array($id));
-            if(isset($q->rows)) foreach($q->rows as $r) $names[strtolower($r['name'])] = $r['id'];
-            // Content-ID may be an opaque id without a filename: map it to the
-            // filename found in the raw MIME part headers (parseMessage returns
-            // only text parts, so build the map from $msg).
-            $cidmap = array();
-            // Content-ID is often an opaque id without a filename: map it to the
-            // filename declared in that same MIME part's headers. Scanning the
-            // raw message text is fragile (the header/body range is guesswork,
-            // the first name= seen may belong to another part, and LF-only
-            // messages have no CRLF CRLF separator at all), so walk the MIME
-            // tree instead. parseMessage returns only text parts, so collect
-            // leaf parts (including images) ourselves.
-            $cidmap = $this->collect_cid_filenames($msg);
-            foreach(array_unique($mm[1]) as $b64) {
-               $cid = strtr(base64_decode(str_pad(strtr($b64, '-_', '+/'), 4, '=', STR_PAD_RIGHT)), '\x00', '');
-               $base = isset($cidmap[strtolower($cid)]) ? $cidmap[strtolower($cid)] : strtolower(preg_replace('/@.*$/', '', $cid));
-               $url = isset($names[$base]) ? 'index.php?route=message/attachment&id=' . $names[$base] . '&inline=1' : '';
-               $this->message['text/html'] = str_replace('pilerinline/c/' . $b64, $url, $this->message['text/html']);
-            }
+         $names = array();
+         $q = $this->db->query("SELECT id, name FROM " . TABLE_ATTACHMENT . " WHERE piler_id=?", array($id));
+         if(isset($q->rows)) foreach($q->rows as $r) {
+            // keep FIRST match: attachments sharing a name must not overwrite
+            // each other with the last one winning
+            $k = strtolower($r['name']);
+            if(!isset($names[$k])) { $names[$k] = $r['id']; }
          }
+
+         // Content-ID is often an opaque id without a filename: map it to the
+         // filename declared in that same MIME part's headers. Scanning the
+         // raw message text is fragile (the header/body range is guesswork,
+         // the first name= seen may belong to another part, and LF-only
+         // messages have no CRLF CRLF separator at all), so walk the MIME
+         // tree instead. parseMessage returns only text parts, so collect
+         // leaf parts (including images) ourselves.
+         $cidmap = $this->collect_cid_filenames($msg);
+
+         // Resolve ALL placeholders in one preg_replace_callback pass:
+         // str_replace with an array replaces one placeholder after another
+         // without an end marker, so a short base64 that is a prefix of a
+         // longer one corrupts it. Placeholders carry no '=' padding (see
+         // generation); re-pad before decoding.
+         $this->message['text/html'] = preg_replace_callback('#pilerinline/c/([A-Za-z0-9_-]+=*)#', function($m) use ($names, $cidmap) {
+            $cid = base64_decode(str_pad(strtr($m[1], '-_', '+/'), 4, '=', STR_PAD_RIGHT));
+            $lcid = strtolower(trim($cid));
+
+            // 1. exact cid string match -> filename from that part's own headers
+            if(isset($cidmap[$lcid]) && isset($names[$cidmap[$lcid]])) {
+               return 'index.php?route=message/attachment&id=' . $names[$cidmap[$lcid]] . '&inline=1';
+            }
+
+            // 2. fallback: cid local-part (text before '@') vs attachment names
+            $local = strtolower(preg_replace('/@.*$/', '', $cid));
+            if($local !== $lcid && isset($names[$local])) {
+               return 'index.php?route=message/attachment&id=' . $names[$local] . '&inline=1';
+            }
+
+            return '';
+         }, $this->message['text/html']);
       }
 
       return array('from' => $from,
