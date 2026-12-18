@@ -225,7 +225,7 @@ int get_folder_id(struct session_data *sdata, char *foldername, int parent_id){
 }
 
 
-int add_new_folder(struct session_data *sdata, char *foldername, int parent_id){
+int add_new_folder(struct session_data *sdata, struct data *data, char *foldername, int parent_id){
    int id=ERR_FOLDER;
    struct sql sql;
 
@@ -240,6 +240,25 @@ int add_new_folder(struct session_data *sdata, char *foldername, int parent_id){
 
    if(p_exec_stmt(sdata, &sql) == OK){
       id = p_get_insert_id(&sql);
+
+      /* optionally bind the new folder to the users given with -U, so that
+         folders created during import are visible in the webui without
+         having to populate folder_user by hand afterwards */
+      if(id > 0 && data && data->folder_bind_uids){
+         char buf[SMALLBUFSIZE];
+         char *p = data->folder_bind_uids;
+
+         while(p && *p){
+            long uid = strtol(p, &p, 10);
+
+            if(uid >= 0){
+               snprintf(buf, sizeof(buf)-1, "INSERT IGNORE INTO " SQL_FOLDER_USER_TABLE " (id, uid) VALUES(%d, %ld)", id, uid);
+               p_query(sdata, buf);
+            }
+
+            while(*p && (*p == ',' || *p == ' ')) p++;
+         }
+      }
    }
 
    close_prepared_statement(&sql);

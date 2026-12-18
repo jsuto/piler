@@ -47,6 +47,7 @@ void usage(){
    printf("    -f <imap folder>                  IMAP folder name to import\n");
    printf("    -g <imap folder>                  Move email after import to this IMAP folder\n");
    printf("    -F <folder>                       Piler folder name to assign to this import\n");
+   printf("    -U <uid1,uid2,...>                Bind folders created by this import to these user ids\n");
    printf("    -R                                Assign IMAP folder names as Piler folder names\n");
    printf("    -b <batch limit>                  Import only this many emails\n");
    printf("    -s <start position>               Start importing POP3 emails from this position\n");
@@ -86,6 +87,7 @@ int main(int argc, char **argv){
 
    data.folder = 0;
    data.recursive_folder_names = 0;
+   data.folder_bind_uids = NULL;
    data.quiet = 0;
 
 
@@ -166,7 +168,7 @@ int main(int argc, char **argv){
 
       int option_index = 0;
 
-      int c = getopt_long(argc, argv, "c:m:M:e:d:i:K:u:p:P:x:F:f:a:b:t:s:g:j:T:Z:z:A:B:yDRroqh?", long_options, &option_index);
+      int c = getopt_long(argc, argv, "c:m:M:e:d:i:K:u:p:P:x:F:f:a:b:t:s:g:j:T:Z:z:A:B:U:yDRroqh?", long_options, &option_index);
 #else
       int c = getopt(argc, argv, "c:m:M:e:d:i:K:u:p:P:x:F:f:a:b:t:s:g:j:T:Z:z:A:B:yDRroqh?");
 #endif
@@ -185,6 +187,10 @@ int main(int argc, char **argv){
 
          case 'd' :
                     directory = optarg;
+                    break;
+
+         case 'U' :
+                    data.folder_bind_uids = optarg;
                     break;
 
          case 'm' :
@@ -383,7 +389,7 @@ int main(int argc, char **argv){
       data.folder = get_folder_id(&sdata, data.import->folder, 0);
 
       if(data.folder == ERR_FOLDER){
-         data.folder = add_new_folder(&sdata, data.import->folder, 0);
+         data.folder = add_new_folder(&sdata, &data, data.import->folder, 0);
       }
 
       if(data.folder == ERR_FOLDER){
