@@ -677,7 +677,10 @@ let Piler =
         Piler.Shared.page = 0;
         Piler.Shared.type = 'search';
 
-        Piler.assemble_folder_restrictions();
+        // Folder restrictions are read in complex() only: quick/expert
+        // searches must not inherit folders ticked in the advanced dialog.
+        Piler.folders = '';
+        Piler.extra_folders = '';
 
         Piler.Searches.Expert = {
             search: $.trim($('input#_search').val()),
