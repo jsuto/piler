@@ -57,7 +57,7 @@ int retrieve_email_from_archive(struct session_data *sdata, FILE *dest, struct c
 int file_from_archive_to_network(char *filename, int sd, int tls_enable, struct data *data, struct config *cfg);
 
 int get_folder_id(struct session_data *sdata, char *foldername, int parent_id);
-int add_new_folder(struct session_data *sdata, char *foldername, int parent_id);
+int add_new_folder(struct session_data *sdata, struct data *data, char *foldername, int parent_id);
 
 int store_index_data(struct session_data *sdata, struct parser_state *state, struct data *data, uint64 id, struct config *cfg);
 

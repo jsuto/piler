@@ -96,6 +96,8 @@ typedef unsigned long long uint64;
 #define SQL_METADATA_TABLE "metadata"
 #define SQL_ATTACHMENT_TABLE "attachment"
 #define SQL_FOLDER_TABLE "folder"
+#define SQL_FOLDER_USER_TABLE "folder_user"
+#define SQL_USER_TABLE "user"
 #define SQL_RECIPIENT_TABLE "rcpt"
 #define SQL_ARCHIVING_RULE_TABLE "archiving_rule"
 #define SQL_RETENTION_RULE_TABLE "retention_rule"

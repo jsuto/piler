@@ -119,6 +119,7 @@ int main(int argc, char **argv){
 
    data.folder = 0;
    data.recursive_folder_names = 0;
+   data.folder_bind_uids = NULL;
 
    inithash(data.mydomains);
 

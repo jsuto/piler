@@ -350,6 +350,7 @@ struct licence {
 struct data {
    int folder, quiet;
    char recursive_folder_names;
+   char *folder_bind_uids;
    char starttls[TINYBUFSIZE];
    struct node *mydomains[MAXHASH];
    struct node *imapfolders[MAXHASH];
