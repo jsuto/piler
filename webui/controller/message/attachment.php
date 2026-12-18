@@ -35,7 +35,11 @@ class ControllerMessageAttachment extends Controller {
 
       $messageid = $this->model_search_message->get_id_by_piler_id($this->data['attachment']['piler_id']);
 
-      AUDIT(ACTION_DOWNLOAD_ATTACHMENT, '', '', $messageid, $this->data['id']);
+      // Inline image previews are not attachment downloads: don't pollute the
+      // audit trail with one ACTION_DOWNLOAD_ATTACHMENT per embedded image.
+      if(!isset($_GET['inline'])) {
+         AUDIT(ACTION_DOWNLOAD_ATTACHMENT, '', '', $messageid, $this->data['id']);
+      }
 
       $data = $this->data['attachment']['attachment'];
 
@@ -48,10 +52,14 @@ class ControllerMessageAttachment extends Controller {
          elseif(substr($data,0,4) === "RIFF" && substr($data,8,4) === "WEBP") $mime = "image/webp";
 
          if($mime !== "") {
-            header("Cache-Control: public, must-revalidate");
+            // 'private, no-store': these URLs are permission-checked, so a
+            // shared cache (reverse proxy, CDN) must not serve the image to
+            // another client that skipped the check.
+            header("Cache-Control: private, no-store");
             header("Pragma: no-cache");
             header("Content-Type: " . $mime);
             header("Content-Disposition: inline");
+            header("X-Content-Type-Options: nosniff");
             print $data;
             exit;
          }
