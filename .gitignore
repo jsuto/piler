@@ -37,4 +37,5 @@ util/indexer.attachment.sh
 util/indexer.delta.sh
 util/indexer.main.sh
 util/postinstall.sh
+util/db-upgrade.sh
 webui/config.php

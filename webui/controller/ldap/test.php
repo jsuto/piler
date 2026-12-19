@@ -15,6 +15,11 @@ class ControllerLdapTest extends Controller {
       $db = Registry::get('db');
       $lang = Registry::get('language');
 
+      if(Registry::get('admin_user') != 1) {
+         print "<span class=\"text-error\">" . $lang->data['text_you_are_not_admin'] . "</span> ";
+         return;
+      }
+
       $ldap = new LDAP($this->request->post['ldap_host'], $this->request->post['ldap_bind_dn'], $this->request->post['ldap_bind_pw']);
 
       if($ldap->is_bind_ok()) {
