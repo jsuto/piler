@@ -183,6 +183,17 @@ class ModelSearchMessage extends Model {
             $body = Piler_Mime_Decode::fixMimeBodyPart($parts[$i]['headers'], $parts[$i]['body']);
 
             if($parts[$i]['headers']['content-type']['type'] == 'text/html') {
+               // Inline cid: images: replace with a placeholder URL that survives
+               // HTMLPurifier as a relative path; resolved below to attachment URLs.
+               // Only rewrite cid: inside src=/background= attribute values and
+               // url(cid:...) CSS, so plain text such as "acid:base" is left alone.
+               $body = preg_replace_callback('/((?:src|background)\s*=\s*)(["\']?)cid:([^"\'\s>]+)/i', function($m){
+                  return $m[1] . $m[2] . 'pilerinline/c/' . rtrim(strtr(base64_encode($m[3]), '+/', '-_'), '=');
+               }, $body);
+
+               $body = preg_replace_callback('/(url\(\s*["\']?)cid:([^)\'"\s]+)/i', function($m){
+                  return $m[1] . 'pilerinline/c/' . rtrim(strtr(base64_encode($m[2]), '+/', '-_'), '=');
+               }, $body);
                $this->message['text/html'] .= $purifier->purify($body);
             }
             else {
@@ -191,6 +202,50 @@ class ModelSearchMessage extends Model {
          }
       } else {
          $this->message['text/plain'] = 'EMPTY_MESSAGE_BODY';
+      }
+
+      // Resolve cid: placeholders to archive attachment URLs.
+      if(strpos($this->message['text/html'], 'pilerinline/c/') !== false) {
+         $names = array();
+         $q = $this->db->query("SELECT id, name FROM " . TABLE_ATTACHMENT . " WHERE piler_id=?", array($id));
+         if(isset($q->rows)) foreach($q->rows as $r) {
+            // keep FIRST match: attachments sharing a name must not overwrite
+            // each other with the last one winning
+            $k = strtolower($r['name']);
+            if(!isset($names[$k])) { $names[$k] = $r['id']; }
+         }
+
+         // Content-ID is often an opaque id without a filename: map it to the
+         // filename declared in that same MIME part's headers. Scanning the
+         // raw message text is fragile (the header/body range is guesswork,
+         // the first name= seen may belong to another part, and LF-only
+         // messages have no CRLF CRLF separator at all), so walk the MIME
+         // tree instead. parseMessage returns only text parts, so collect
+         // leaf parts (including images) ourselves.
+         $cidmap = $this->collect_cid_filenames($msg);
+
+         // Resolve ALL placeholders in one preg_replace_callback pass:
+         // str_replace with an array replaces one placeholder after another
+         // without an end marker, so a short base64 that is a prefix of a
+         // longer one corrupts it. Placeholders carry no '=' padding (see
+         // generation); re-pad before decoding.
+         $this->message['text/html'] = preg_replace_callback('#pilerinline/c/([A-Za-z0-9_-]+=*)#', function($m) use ($names, $cidmap) {
+            $cid = base64_decode(str_pad(strtr($m[1], '-_', '+/'), 4, '=', STR_PAD_RIGHT));
+            $lcid = strtolower(trim($cid));
+
+            // 1. exact cid string match -> filename from that part's own headers
+            if(isset($cidmap[$lcid]) && isset($names[$cidmap[$lcid]])) {
+               return 'index.php?route=message/attachment&id=' . $names[$cidmap[$lcid]] . '&inline=1';
+            }
+
+            // 2. fallback: cid local-part (text before '@') vs attachment names
+            $local = strtolower(preg_replace('/@.*$/', '', $cid));
+            if($local !== $lcid && isset($names[$local])) {
+               return 'index.php?route=message/attachment&id=' . $names[$local] . '&inline=1';
+            }
+
+            return '';
+         }, $this->message['text/html']);
       }
 
       return array('from' => $from,
@@ -202,6 +257,74 @@ class ModelSearchMessage extends Model {
                    'has_journal' => $has_journal,
                    'verification' => $this->verification
             );
+   }
+
+
+   /*
+    * Walk the MIME tree and collect Content-ID -> decoded filename for every
+    * leaf part, including binary/image parts which parseMessage drops. The
+    * filename comes from the part's OWN parsed headers (splitMessage
+    * normalizes line endings, so LF-only messages work as well), and both
+    * "Content-ID: <id>" and bare "Content-ID: id" forms are handled. First
+    * match wins; no overwriting.
+    */
+   private function collect_cid_filenames($message, &$cidmap = null) {
+      if($cidmap === null) { $cidmap = array(); }
+
+      Piler_Mime_Decode::splitMessage($message, $headers, $body);
+
+      $boundary = Piler_Mime_Decode::getBoundary($headers);
+
+      if($boundary) {
+         $parts = Piler_Mime_Decode::splitMime($body, $boundary);
+         if(count($parts) > 0) {
+            foreach($parts as $part) {
+               $this->collect_cid_filenames($part, $cidmap);
+            }
+            return $cidmap;
+         }
+         // bogus boundary= on a text/* part: fall through, it's a leaf
+      }
+      else if(isset($headers['content-type']['type']) && $headers['content-type']['type'] == 'message/rfc822') {
+         $this->collect_cid_filenames($body, $cidmap);
+         return $cidmap;
+      }
+
+      if(isset($headers['content-id'])) {
+         $cid = $headers['content-id'];
+         if(is_array($cid)) { $cid = $cid[0]; }
+         $cid = trim($cid);
+         if(preg_match('/^<(.*)>$/', $cid, $mm)) { $cid = trim($mm[1]); }
+
+         if($cid !== '' && !isset($cidmap[strtolower($cid)])) {
+            $fn = '';
+
+            if(isset($headers['content-type']['filename'])) {
+               $fn = $headers['content-type']['filename'];
+            }
+            else if(isset($headers['content-disposition'])) {
+               $cd = $headers['content-disposition'];
+               if(is_array($cd)) { $cd = $cd[0]; }
+               if(preg_match('/filename\s*=\s*(?:"([^"]*)"|([^;\s]+))/i', $cd, $fm)) {
+                  $fn = isset($fm[1]) && $fm[1] !== '' ? $fm[1] : $fm[2];
+               }
+            }
+
+            if($fn === '' && isset($headers['content-type']['name'])) {
+               $fn = $headers['content-type']['name'];
+            }
+
+            if($fn !== '') {
+               // RFC 2047 encoded words (=?UTF-8?B?...?= etc.) are decoded by
+               // iconv_mime_decode; the earlier hand-rolled Q/B regex never
+               // matched a real encoded word and mishandled '_' in Q-encoding.
+               $fn = strtolower(trim(iconv_mime_decode($fn, ICONV_MIME_DECODE_CONTINUE_ON_ERROR), " \t\r\n\""));
+               if($fn !== '') { $cidmap[strtolower($cid)] = $fn; }
+            }
+         }
+      }
+
+      return $cidmap;
    }
 
 

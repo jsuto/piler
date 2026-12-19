@@ -62,7 +62,7 @@ class ModelFolderFolder extends Model {
       $q = preg_replace("/\,$/", "", $q);
 
       if(isAuditorUser() == 1) {
-         $query = $this->db->query("SELECT `id`, `name` FROM `" . TABLE_FOLDER);
+         $query = $this->db->query("SELECT `id`, `name` FROM `" . TABLE_FOLDER . "`");
       } else {
          $query = $this->db->query("SELECT `id`, `name` FROM `" . TABLE_FOLDER . "` WHERE id IN ($q)", $session->get("folders"));
       }

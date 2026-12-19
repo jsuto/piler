@@ -35,7 +35,35 @@ class ControllerMessageAttachment extends Controller {
 
       $messageid = $this->model_search_message->get_id_by_piler_id($this->data['attachment']['piler_id']);
 
-      AUDIT(ACTION_DOWNLOAD_ATTACHMENT, '', '', $messageid, $this->data['id']);
+      // Inline image previews are not attachment downloads: don't pollute the
+      // audit trail with one ACTION_DOWNLOAD_ATTACHMENT per embedded image.
+      if(!isset($_GET['inline'])) {
+         AUDIT(ACTION_DOWNLOAD_ATTACHMENT, '', '', $messageid, $this->data['id']);
+      }
+
+      $data = $this->data['attachment']['attachment'];
+
+      // Serve images inline (?inline=1) instead of as an attachment download
+      if(isset($_GET['inline'])) {
+         $mime = "";
+         if(substr($data,0,8) === "\x89PNG\r\n\x1a\n") $mime = "image/png";
+         elseif(substr($data,0,3) === "\xff\xd8\xff") $mime = "image/jpeg";
+         elseif(substr($data,0,6) === "GIF87a" || substr($data,0,6) === "GIF89a") $mime = "image/gif";
+         elseif(substr($data,0,4) === "RIFF" && substr($data,8,4) === "WEBP") $mime = "image/webp";
+
+         if($mime !== "") {
+            // 'private, no-store': these URLs are permission-checked, so a
+            // shared cache (reverse proxy, CDN) must not serve the image to
+            // another client that skipped the check.
+            header("Cache-Control: private, no-store");
+            header("Pragma: no-cache");
+            header("Content-Type: " . $mime);
+            header("Content-Disposition: inline");
+            header("X-Content-Type-Options: nosniff");
+            print $data;
+            exit;
+         }
+      }
 
       header("Cache-Control: public, must-revalidate");
       header("Pragma: no-cache");

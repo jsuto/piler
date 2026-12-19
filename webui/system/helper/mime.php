@@ -41,7 +41,16 @@ class Piler_Mime_Decode {
 
          $boundary = self::getBoundary($headers);
          if($boundary) {
-            self::parseMessage($parts[$i], $result);
+            // A text/* part with a bogus boundary= (no real boundaries in the
+            // body, seen in forwarded/encoded mail) is not a container: treat
+            // it as a leaf, otherwise its content is silently dropped.
+            $sub = self::splitMime($body, $boundary);
+            if(count($sub) > 0) {
+               self::parseMessage($parts[$i], $result);
+            }
+            else if(in_array($headers['content-type']['type'], ["text/plain", "text/html"])) {
+               $result[] = ['headers' => $headers, 'body' => $body];
+            }
          }
          else {
             if(in_array($headers['content-type']['type'], ["text/plain", "text/html"])) {

@@ -108,6 +108,9 @@ class ControllerSearchHelper extends Controller {
       if(isset($this->request->post['date1'])) { $this->a['date1'] = $this->request->post['date1']; }
       if(isset($this->request->post['date2'])) { $this->a['date2'] = $this->request->post['date2']; }
 
+      if(isset($this->request->post['folders'])) { $this->a['folders'] = $this->request->post['folders']; }
+      if(isset($this->request->post['extra_folders'])) { $this->a['extra_folders'] = $this->request->post['extra_folders']; }
+
       if($this->a['attachment_type'] && $this->a['attachment_type'] != "any") { $match .= " @attachment_types " . preg_replace("/,/", " OR ", $this->a['attachment_type']); }
 
       $match = preg_replace("/OR/", "|", $match);

@@ -5,7 +5,38 @@ let Piler =
      */
     search:'',
 
-    base_url: location.origin + '/',
+    /*
+     * Base URL for all AJAX calls. Derived from document.baseURI, which
+     * honours a <base href> tag when the page emits one (the standalone
+     * message page does), and handles the message.php/a123 rewrite: the
+     * pathname there is /message.php/a123, so taking the directory of the
+     * current path would yield /message.php/ and break index.php?route=...
+     * requests. Falls back to the directory of location.pathname.
+     */
+    base_url: (function() {
+        // Standalone message page: pathname is /message.php/a123 (optionally
+        // under PATH_PREFIX), so the directory of the current path would be
+        // /message.php/ and index.php?route=... requests would fail. Trust
+        // location.pathname here: a <base href> on this page could otherwise
+        // point somewhere else entirely.
+        var m = location.pathname.match(/^(.*\/)message\.php(\/|$)/);
+        if(m) { return location.origin + m[1]; }
+
+        var href = null;
+        try { href = document.baseURI || null; } catch(e) { href = null; }
+
+        if(href) {
+            // main app page: .../index.php or .../index.php?route=...
+            m = href.match(/^(.*)index\.php(\?|#|$)/);
+            if(m) { return m[1]; }
+            // e.g. a <base href> ending with a slash: use it as is
+            if(/\/$/.test(href.split(/[?#]/)[0]) && href.indexOf('index.php') === -1 && href.indexOf('message.php') === -1) {
+                return href.split(/[?#]/)[0];
+            }
+        }
+
+        return location.origin + (location.pathname.replace(/[^/]*$/, "") || "/");
+    })(),
 
     // legacy variable(s)
     expsrc: 0,
@@ -646,7 +677,10 @@ let Piler =
         Piler.Shared.page = 0;
         Piler.Shared.type = 'search';
 
-        Piler.assemble_folder_restrictions();
+        // Folder restrictions are read in complex() only: quick/expert
+        // searches must not inherit folders ticked in the advanced dialog.
+        Piler.folders = '';
+        Piler.extra_folders = '';
 
         Piler.Searches.Expert = {
             search: $.trim($('input#_search').val()),
